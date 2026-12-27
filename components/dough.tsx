@@ -1,168 +1,305 @@
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Canvas, useThree } from "@react-three/fiber";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { useRef, useMemo, useEffect } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 
+const { sin, cos, PI, max, min } = Math;
+function ease(t: number) {
+  const v = Math.min(1, Math.max(t, 0));
+  return v * v * (3 - 2 * v);
+}
+type Props = { index: number; frame: number };
 function Camera() {
-  const { camera, gl } = useThree();
+  const { camera, gl, invalidate } = useThree();
   useEffect(() => {
-    const c = new OrbitControls(camera, gl.domElement);
-    c.target.set(0, 0.6, 0);
-    c.maxPolarAngle = 1.52;
-    c.enablePan = false;
-    c.minDistance = 3.3;
-    c.maxDistance = 9;
-    c.update();
-    return () => c.dispose();
-  }, [camera, gl]);
+    const control = new OrbitControls(camera, gl.domElement);
+    control.enablePan = false;
+    control.minDistance = 4;
+    control.maxDistance = 10;
+    control.maxPolarAngle = 1.46;
+    control.target.set(0, 0.92, 0);
+    control.addEventListener("change", () => invalidate());
+    control.update();
+    return () => control.dispose();
+  }, [camera, gl, invalidate]);
   return null;
 }
-function Hand({ side }: { side: number }) {
+
+// Bend a strip around a rolling hinge. Its cross-sections follow the
+// tangent of the arc, so the lifted lip actually turns over.
+function fold(
+  x: number,
+  y: number,
+  z: number,
+  stretch: number,
+  angle: number,
+  thin: boolean,
+) {
+  const R = 0.345;
+  const L = 2.08 + stretch * 1.25;
+  const u = (y + 1) / 2;
+  const d = max(0, u - 0.39) * L;
+  const a = min(angle, d / R);
+  const tail = d - R * a;
+  const radius = 0.455 - 0.155 * stretch;
+  const thickness = z * radius * (thin ? 1 - 0.44 * ease((u - 0.39) * 2) : 1);
+  const height = radius + R * (1 - cos(a)) + tail * sin(a) + thickness * cos(a);
+  const depth =
+    (0.39 - min(0.39, u)) * L -
+    0.49 -
+    R * sin(a) -
+    tail * cos(a) +
+    thickness * sin(a);
+  return [
+    x * (1.18 - 0.22 * stretch) * (thin ? 1 - 0.22 * u : 1),
+    height,
+    depth,
+  ];
+}
+
+function Surface({ index, frame }: Props) {
+  const geo = useMemo(() => {
+    const shape = new THREE.SphereGeometry(1, 72, 72);
+    shape.setAttribute(
+      "color",
+      new THREE.BufferAttribute(
+        new Float32Array(shape.attributes.position.count * 4),
+        4,
+      ),
+    );
+    return shape;
+  }, []);
+  const rest = useMemo(() => geo.attributes.position.array.slice(), [geo]);
+  const group = useRef<THREE.Group>(null!);
+  const { invalidate } = useThree();
+  useEffect(() => {
+    const t = 3 * frame,
+      first = ease(t),
+      second = ease(t - 1),
+      third = ease(t - 2);
+    const position = geo.attributes.position,
+      color = geo.attributes.color;
+    const turn =
+      index === 0
+        ? third
+        : index === 1
+          ? ease((t - 2.4) / 0.6)
+          : index === 2
+            ? third
+            : 0;
+    group.current.rotation.y = (-PI / 2) * turn;
+    group.current.position.z = index === 2 ? -0.48 + second * 0.99 : 0;
+    for (let i = 0; i < position.count; i++) {
+      const x = rest[i * 3],
+        y = rest[i * 3 + 1],
+        z = rest[i * 3 + 2];
+      let X = x,
+        Y = y,
+        Z = z,
+        alpha = 1;
+      if (index < 2) {
+        const lift =
+          index === 0 ? second : second * 0.52 + ease((t - 2) / 0.45) * 0.48;
+        [X, Y, Z] = fold(
+          x,
+          y,
+          z,
+          index === 0 ? first : 0.18 * first + 0.82 * second,
+          PI * lift,
+          index === 1,
+        );
+      } else if (index === 2) {
+        const theta = Math.atan2(z, x);
+        const crease = (1 - first) * 0.15 * cos(5 * theta) * (1 - y * y);
+        const size = 1.23 - 0.23 * first - 0.14 * second + crease;
+        const tuck = (1 - first) * 0.22 * max(0, -y);
+        X = x * (size + tuck);
+        Z = z * (size + tuck);
+        Y =
+          (1 + y) * (0.43 + 0.1 * first + 0.14 * second) +
+          0.23 * (1 - first) * max(0, -y);
+      } else {
+        const pull = 0.18 * first + 0.67 * second + 0.15 * third;
+        const center = ease((1 - x * x - y * y) * 1.75);
+        X = x * (0.71 + 1.11 * pull);
+        Y = 1.06 + y * (0.52 + 0.42 * pull);
+        Z = z * (0.34 - 0.21 * pull - 0.118 * center * pull);
+        alpha = 1 - 0.84 * center * pull;
+      }
+      const speckle =
+        (0.5 + 0.5 * sin(124 * x + 71 * z) * sin(93 * y + 107 * x)) * 0.04;
+      color.setXYZW(i, 1 - speckle, 0.79 - speckle, 0.48 - speckle, alpha);
+      position.setXYZ(i, X, Y, Z);
+    }
+    position.needsUpdate = true;
+    color.needsUpdate = true;
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    invalidate();
+  }, [frame, index, rest, geo, invalidate]);
   return (
-    <group scale={[side, 1, 1]}>
-      {[
-        [0, 0, 0, 0.39, 0.18, 0.43],
-        [0.06, 0.06, 0.4, 0.29, 0.19, 0.36],
-        [-0.35, -0.04, -0.12, 0.15, 0.15, 0.29],
-        ...Array.from({ length: 4 }, (_, i) => [
-          (i - 1.5) * 0.176,
-          -0.02,
-          -0.51,
-          0.104,
-          0.108,
-          [0.34, 0.38, 0.34, 0.27][i],
-        ]),
-      ].map(([x, y, z, a, b, c], i) => (
-        <mesh
-          key={i}
-          castShadow
-          position={[x, y, z]}
-          rotation={[i > 2 ? -0.13 : 0, i === 2 ? 0.52 : 0, 0]}
-          scale={[a, b, c]}
-        >
-          <sphereGeometry args={[1, 20, 16]} />
-          <meshStandardMaterial color="#cb8058" roughness={0.8} />
-        </mesh>
-      ))}
+    <group ref={group}>
+      <mesh geometry={geo} castShadow receiveShadow>
+        <meshStandardMaterial
+          vertexColors
+          roughness={0.9}
+          transparent={index === 3}
+          side={THREE.FrontSide}
+        />
+      </mesh>
     </group>
   );
 }
-function Motion({
-  index,
-  speed,
-  frame,
-}: {
-  index: number;
-  speed: number;
-  frame: number | null;
-}) {
-  const mesh = useRef<THREE.Mesh>(null!),
-    hands = useRef<THREE.Group>(null!),
-    phase = useRef(0);
-  const shape = useMemo(() => new THREE.SphereGeometry(1, 64, 40), []);
-  const rest = useMemo(() => shape.attributes.position.array.slice(), [shape]);
-  useFrame((_, dt) => {
-    phase.current = (phase.current + (Math.min(0.06, dt) * speed) / 4) % 1;
-    const p = frame ?? phase.current,
-      t = p * 2 * Math.PI,
-      f = (1 - Math.cos(t)) / 2;
-    const pos = shape.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const x = rest[3 * i],
-        y = rest[3 * i + 1],
-        z = rest[3 * i + 2];
-      let X = x * 1.18,
-        Y = (1 + y) * 0.48,
-        Z = z * 0.92;
-      if (index === 0) {
-        Z = z * (0.94 + 0.47 * f) - 0.36 * f;
-        Y *= 1 - 0.34 * f;
-        X *= 1 + 0.09 * f;
-      }
-      if (index === 1) {
-        const edge = Math.max(0, (z + 0.2) / 1.2),
-          bend = Math.PI * f * edge;
-        Z = z * (1 + 0.35 * Math.sin(t)) - 0.98 * edge * (1 - Math.cos(bend));
-        Y += edge * (0.88 * Math.sin(bend) + 0.53 * f);
-        X *= 1 - 0.24 * f * edge;
-      }
-      if (index === 2) {
-        X = x * (1.16 - 0.33 * f);
-        Z = z * (1 - 0.17 * f) + 0.32 * Math.sin(t);
-        Y = (1 + y) * (0.45 + 0.23 * f);
-      }
-      if (index === 3) {
-        X = x * (1 + f);
-        Y = 1.15 + y * (0.68 + 0.4 * f);
-        Z = z * (0.38 - 0.36 * f * (1 - x * x - y * y));
-      }
-      pos.setXYZ(i, X, Math.max(0.025, Y), Z);
-    }
-    pos.needsUpdate = true;
-    shape.computeVertexNormals();
-    hands.current.children.forEach((h, i) => {
-      const s = i === 0 ? -1 : 1;
-      h.rotation.set(0, 0, 0);
-      if (index === 0) {
-        h.position.set(s * 0.45, 1.13 - 0.32 * f, 0.32 - 0.94 * f);
-        h.rotation.x = -0.18;
-      }
-      if (index === 1) {
-        h.position.set(
-          s * 0.42,
-          0.82 + 0.8 * Math.sin(f * Math.PI) + 0.47 * f,
-          0.92 - 1.33 * f + 0.22 * Math.sin(t),
-        );
-        h.rotation.x = -0.6 + f;
-      }
-      if (index === 2) {
-        h.position.set(s * (1.19 - 0.27 * f), 0.5, 0.32 * Math.sin(t) + 0.14);
-        h.rotation.z = -s * 1.25;
-      }
-      if (index === 3) {
-        h.position.set(s * (1 + f), 1.07, 0.18);
-        h.rotation.set(-1.4, 0, s * 0.32);
-      }
-    });
-  });
+
+type Point = [number, number, number];
+function Arrow({ points }: { points: Point[] }) {
+  const line = new THREE.CatmullRomCurve3(
+    points.map((p) => new THREE.Vector3(...p)),
+  );
+  const tip = line.getPoint(1),
+    dir = line.getTangent(1);
   return (
-    <>
-      <mesh geometry={shape} ref={mesh} castShadow receiveShadow>
-        <meshStandardMaterial
-          color="#ffe2a4"
-          roughness={0.92}
-          transparent
-          opacity={index === 3 ? 0.78 : 1}
-        />
+    <group>
+      <mesh>
+        <tubeGeometry args={[line, 28, 0.037, 10, false]} />
+        <meshBasicMaterial color="#ab311c" />
       </mesh>
-      <group ref={hands}>
-        <Hand side={-1} />
-        <Hand side={1} />
-      </group>
-    </>
+      <mesh
+        position={tip}
+        quaternion={new THREE.Quaternion().setFromUnitVectors(
+          new THREE.Vector3(0, 1, 0),
+          dir,
+        )}
+      >
+        <coneGeometry args={[0.13, 0.28, 16]} />
+        <meshBasicMaterial color="#ab311c" />
+      </mesh>
+    </group>
   );
 }
-export default function Dough(props: Parameters<typeof Motion>[0]) {
+function Direction({ index, stage }: { index: number; stage: number }) {
+  if (index === 3)
+    return (
+      <>
+        {[-1, 1].map((s) => (
+          <Arrow
+            key={s}
+            points={[
+              [1.68 * s, 1, 0],
+              [2.06 * s, 1, 0],
+              [2.38 * s, 1, 0],
+            ]}
+          />
+        ))}
+      </>
+    );
+  if (stage === 2 && index !== 1)
+    return (
+      <Arrow
+        points={[
+          [1.4, 0.16, -0.6],
+          [1.56, 0.16, 0.4],
+          [1, 0.16, 1.36],
+          [0.04, 0.16, 1.65],
+        ]}
+      />
+    );
+  if (index === 2)
+    return (
+      <>
+        {[-1, 1].map((s) => (
+          <Arrow
+            key={s}
+            points={
+              stage === 0
+                ? [
+                    [1.58 * s, 0.92, -0.3],
+                    [1.53 * s, 0.38, 0.08],
+                    [1.02 * s, 0.1, 0.2],
+                  ]
+                : [
+                    [1.29 * s, 0.35, -0.79],
+                    [1.26 * s, 0.35, 0.08],
+                    [1.25 * s, 0.35, 0.98],
+                  ]
+            }
+          />
+        ))}
+      </>
+    );
+  if (index === 0 && stage === 0)
+    return (
+      <Arrow
+        points={[
+          [0.05, 1.2, 0.7],
+          [0.05, 1, 0.05],
+          [0.05, 0.83, -1.52],
+        ]}
+      />
+    );
+  if (index === 1 && stage < 2)
+    return (
+      <Arrow
+        points={[
+          [1.1, 0.3, -1.32],
+          [1.11, 1.12, -1.59],
+          [1.1, 1.95, -1.33],
+        ]}
+      />
+    );
+  return (
+    <Arrow
+      points={[
+        [1.17, 0.7, -1.43],
+        [1.17, 1.7, -1],
+        [1.17, 1.65, -0.1],
+        [1.17, 1.13, 0.53],
+      ]}
+    />
+  );
+}
+export default function Dough(props: Props) {
   return (
     <Canvas
+      frameloop="demand"
+      dpr={[1, 1.5]}
       shadows
-      camera={{ position: [2.4, 4.7, -4.5], fov: 40 }}
-      gl={{ preserveDrawingBuffer: true }}
+      camera={{
+        position: props.index === 3 ? [0.6, 1.7, 6.1] : [3.7, 3.9, 4.4],
+        fov: 34,
+      }}
+      gl={{ preserveDrawingBuffer: true, antialias: true }}
     >
-      <color attach="background" args={["#f6e7cc"]} />
-      <hemisphereLight intensity={2.1} />
+      <color attach="background" args={["#e7d9bf"]} />
+      <hemisphereLight intensity={1.55} groundColor="#a98362" />
       <directionalLight
-        position={[3, 6, -2]}
         castShadow
-        intensity={2.3}
+        position={[-3, 6, 3]}
+        intensity={2.45}
+        shadow-normalBias={0.025}
         shadow-mapSize={[1024, 1024]}
       />
       <Camera />
-      <Motion {...props} />
-      <mesh receiveShadow rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[30, 30]} />
-        <meshStandardMaterial color="#c59b70" />
+      <Surface {...props} />
+      <Direction
+        index={props.index}
+        stage={Math.min(2, Math.floor(props.frame * 3))}
+      />
+      {props.index === 3 && (
+        <group position={[0, 1, -0.8]}>
+          {[-1, 0, 1].map((i) => (
+            <mesh key={i} position={[i * 0.72, 0, 0]}>
+              <boxGeometry args={[0.12, 3, 0.12]} />
+              <meshStandardMaterial color="#86704e" />
+            </mesh>
+          ))}
+        </group>
+      )}
+      <mesh rotation={[-PI / 2, 0, 0]} receiveShadow position={[0, -0.025, 0]}>
+        <planeGeometry args={[40, 40]} />
+        <meshStandardMaterial color="#ddc9a8" />
       </mesh>
+      <gridHelper args={[20, 32, "#b6a285", "#bfae94"]} />
     </Canvas>
   );
 }
