@@ -23,11 +23,12 @@ export function Demo({
     [paused, pause] = useState(false),
     [speed, setSpeed] = useState(1),
     [frame, seek] = useState<number | null>(null);
+  useEffect(() => setSpeed(slow ? 0.5 : 1), [slow]);
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const v = video.current;
     if (!v) return;
-    v.playbackRate = slow ? 0.5 : speed;
+    v.playbackRate = speed;
     if (frame !== null) {
       v.pause();
       v.currentTime = frame * 3.99;
@@ -38,11 +39,7 @@ export function Demo({
     <div className="stack">
       <div className="demo">
         {mode ? (
-          <Dough
-            index={index}
-            speed={paused ? 0 : slow ? 0.5 : speed}
-            frame={frame}
-          />
+          <Dough index={index} speed={paused ? 0 : speed} frame={frame} />
         ) : (
           <video
             ref={video}
@@ -70,7 +67,7 @@ export function Demo({
           className="chip"
           onClick={() => setSpeed(speed === 1 ? 0.5 : 1)}
         >
-          {slow || speed === 0.5 ? "0,5×" : "1×"}
+          {speed === 0.5 ? "0,5×" : "1×"}
         </button>
         <button className="chip" onClick={() => show(!mode)}>
           {mode ? (

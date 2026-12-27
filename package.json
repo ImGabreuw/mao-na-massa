@@ -5,10 +5,10 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build --webpack && node offline.mjs",
-    "test": "vitest run",
+    "test": "vitest run tests",
     "test:e2e": "playwright test",
-    "lint": "oxlint --deny-warnings app components lib tests && tsc --noEmit",
-    "format": "prettier --check app components lib tests *.mjs *.ts"
+    "lint": "oxlint --deny-warnings app components lib tests e2e && tsc --noEmit",
+    "format": "prettier --check app components lib tests e2e *.mjs *.ts"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^6.0.0",
@@ -31,12 +31,12 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "oxlint": "^1.99.0",
     "@playwright/test": "^1.66.1",
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.188.0",
+    "oxlint": "^1.99.0",
     "prettier": "^3.10.3",
     "sharp": "^0.35.6",
     "typescript": "^5.9.3",

@@ -19,7 +19,7 @@ const step = z.object({
 });
 export const recipe = z
   .object({
-    id: text,
+    id: z.union([z.uuid(), z.literal("napoli"), z.literal("romana")]),
     name: text,
     desc: z.string().max(500),
     url: z.union([z.literal(""), z.url({ protocol: /^https?$/ })]),
@@ -33,7 +33,11 @@ export const recipe = z
     wet: pct.min(20).max(200),
     rest: minutes,
     extra: z.array(z.object({ name: text, pct: pct.positive() })).max(30),
-    steps: z.array(step).min(1).max(60),
+    steps: z
+      .array(step)
+      .min(1)
+      .max(60)
+      .refine((list) => list.filter((x) => x.kind === "bake").length <= 1),
   })
   .refine(
     (r) => r.method === "Direta" || (r.prefer * r.wet) / 100 <= r.water,
@@ -86,7 +90,7 @@ const batch = z
 export const journal = z
   .object({
     version: z.literal(1),
-    recipes: z.array(recipe),
+    recipes: z.array(recipe.refine((r) => z.uuid().safeParse(r.id).success)),
     batches: z.array(batch),
     stars: z.array(text),
   })
