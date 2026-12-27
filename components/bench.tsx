@@ -13,7 +13,6 @@ import {
 import {
   type Batch,
   steps,
-  techniques,
   delay,
   dateLabel,
   quantities,
@@ -21,7 +20,7 @@ import {
 } from "@/lib/model";
 import { beep } from "@/lib/device";
 import { Button } from "./ui/button";
-import { Demo } from "./demo";
+import { StepGuide } from "./guide";
 import { Ingredients, Timeline } from "./forms";
 
 type Recognition = {
@@ -238,73 +237,44 @@ export function Bench({
     beep();
   });
   return (
-    <article className="bench narrow stack panel">
-      <progress value={i + 1} max={list.length} />
-      <div className="row spread">
-        <strong>
-          Etapa {i + 1} de {list.length}
-        </strong>
+    <article className="bench narrow stack">
+      <div className="toolbar">
+        <a href={"#fornada/" + b.id} className="link">
+          <ArrowLeft /> Sair
+        </a>
         <small>
           <Sun /> {awake ? "Tela ativa" : "Tela pode apagar"}
         </small>
-      </div>
-      <h1>{s.title}</h1>
-      {measures && <p className="note">{measures}</p>}
-      <p className="instruction">{s.body}</p>
-      <div className="row">
-        <Button
-          variant={voice.listening ? "default" : "outline"}
+        <button
+          className="chip"
+          aria-pressed={voice.listening}
           onClick={voice.toggle}
         >
           {voice.listening ? <Mic /> : <MicOff />}
           {voice.listening ? "Ouvindo" : "Ativar voz"}
-        </Button>
-        <Button variant="outline" onClick={speak}>
+        </button>
+        <button onClick={speak} aria-label="Repetir">
           <Volume2 />
-          Repetir
-        </Button>
+        </button>
       </div>
       {voice.message && <small role="status">{voice.message}</small>}
-      <small>
-        O reconhecimento pode enviar áudio ao serviço do navegador. Diga
-        “próximo”, “voltar”, “repetir”, “iniciar timer”, “pausar”, “câmera
-        lenta” ou “velocidade normal”.
-      </small>
-      <div className="timer">
-        <h2 aria-live={elapsed ? "polite" : "off"}>
-          {elapsed ? "Tempo esgotado" : parts.join(":")}
-        </h2>
-        <div className="row justify-center">
-          <Button variant="outline" onClick={timer}>
-            {b.end && !elapsed ? (
-              <>
-                <Pause />
-                Pausar
-              </>
-            ) : (
-              <>
-                <Timer />
-                {b.remaining
-                  ? "Continuar"
-                  : elapsed
-                    ? "Reiniciar"
-                    : "Iniciar timer"}
-              </>
-            )}
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Zerar"
-            onClick={() => save({ ...b, end: 0, remaining: 0 })}
-          >
-            <RotateCcw />
-          </Button>
-        </div>
+      <progress value={i + 1} max={list.length} />
+      <div className="stepTop">
+        <b>
+          Etapa {i + 1} de {list.length}
+        </b>
+        <span>{b.p.r.name}</span>
       </div>
-      {s.tech && (
-        <Demo key={s.tech} index={techniques.indexOf(s.tech)} slow={slow} />
-      )}
+      <h1>{s.title}</h1>
+      <StepGuide s={s} p={b.p} key={i} slow={slow} />
+      <details>
+        <summary>Comandos de voz</summary>
+        <p>
+          “Próximo”, “voltar”, “repetir”, “iniciar timer”, “pausar”, “câmera
+          lenta” e “velocidade normal”. O navegador pode enviar áudio ao serviço
+          de reconhecimento.
+        </p>
+      </details>
       <details>
         <summary>Ingredientes</summary>
         <Ingredients p={b.p} />
@@ -335,19 +305,51 @@ export function Bench({
           mantém a contagem.
         </p>
       </details>
-      <div className="row stickybar">
-        <Button
-          aria-label="Voltar etapa"
-          variant="outline"
-          disabled={!i}
-          onClick={() => move(-1)}
-        >
-          <ArrowLeft />
-        </Button>
-        <Button className="grow" onClick={() => move(1)}>
-          {last ? "Finalizar fornada" : "Próximo"}
-          <ArrowRight />
-        </Button>
+      <div className="dock">
+        <div className="timer">
+          <strong aria-live={elapsed ? "polite" : "off"}>
+            {elapsed ? "Tempo esgotado" : parts.join(":")}
+          </strong>
+          <Button variant="outline" onClick={timer}>
+            {b.end && !elapsed ? (
+              <>
+                <Pause />
+                Pausar
+              </>
+            ) : (
+              <>
+                <Timer />
+                {b.remaining
+                  ? "Continuar"
+                  : elapsed
+                    ? "Reiniciar"
+                    : "Iniciar timer"}
+              </>
+            )}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Zerar"
+            onClick={() => save({ ...b, end: 0, remaining: 0 })}
+          >
+            <RotateCcw />
+          </Button>
+        </div>
+        <div className="row stickybar">
+          <Button
+            aria-label="Voltar etapa"
+            variant="outline"
+            disabled={!i}
+            onClick={() => move(-1)}
+          >
+            <ArrowLeft />
+          </Button>
+          <Button className="grow" onClick={() => move(1)}>
+            {last ? "Finalizar fornada" : "Próximo"}
+            <ArrowRight />
+          </Button>
+        </div>
       </div>
     </article>
   );

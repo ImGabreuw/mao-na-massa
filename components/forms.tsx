@@ -1,3 +1,4 @@
+import { Item } from "./guide";
 import { useState } from "react";
 import {
   ArrowRight,
@@ -383,7 +384,10 @@ export function Ingredients({ p }: { p: Plan }) {
               </h3>
               {g.map(([k, v], j) => (
                 <div className="line" key={j}>
-                  <span>{k}</span>
+                  <span className="itemName">
+                    <Item name={k} />
+                    {k}
+                  </span>
                   <b>{v < 0.01 ? "< 0,01" : fmt(v)} g</b>
                 </div>
               ))}

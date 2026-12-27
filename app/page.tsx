@@ -28,7 +28,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Ingredients, Timeline, Editor, Planner } from "@/components/forms";
-import { Demo, tips } from "@/components/demo";
+import { RecipeView } from "@/components/guide";
+import { Demo, tips, hand } from "@/components/demo";
 import { Bench } from "@/components/bench";
 import { RecordBatch, Compare } from "@/components/record";
 import {
@@ -119,7 +120,7 @@ export default function Page() {
       );
     }
   }
-  const [page, id, origin] = route.split("/");
+  const [page, id, origin, quantity] = route.split("/");
   const recipes = [...house, ...data.recipes],
     batches = data.batches,
     finished = batches.filter((v) => v.done),
@@ -252,47 +253,54 @@ export default function Page() {
   }
   const tech = Number(id) || 0;
   const home = page === "inicio";
+  const onBench = page === "bancada" && b && !b.done;
+  const count =
+    quantity && /^(?:[1-9]|[1-4][0-9]|50)$/.test(quantity)
+      ? Number(quantity)
+      : 2;
   const recipePage = page === "receitas" || page === "escolher";
   const start = (v: Batch) =>
     save({ ...v, started: v.started || Date.now() }, "bancada/" + v.id);
   return (
     <>
-      <header>
-        <div className="wrap bar">
-          <button className="brand" onClick={() => go("inicio")}>
-            <img src="/192.png" alt="" />
-            Mão na Massa
-          </button>
-          <nav>
-            {tabs.map(([url, title, Icon]) => (
-              <button
-                key={url}
-                aria-current={
-                  target === url && page !== "config" ? "page" : undefined
-                }
-                onClick={() => go(url)}
-              >
-                <Icon />
-                {title}
-              </button>
-            ))}
-          </nav>
-          <button
-            className="settings"
-            aria-label="Configurações"
-            onClick={() => go("config")}
-          >
-            <Settings />
-          </button>
-        </div>
-      </header>
+      {!onBench && (
+        <header>
+          <div className="wrap bar">
+            <button className="brand" onClick={() => go("inicio")}>
+              <img src="/192.png" alt="" />
+              Mão na Massa
+            </button>
+            <nav>
+              {tabs.map(([url, title, Icon]) => (
+                <button
+                  key={url}
+                  aria-current={
+                    target === url && page !== "config" ? "page" : undefined
+                  }
+                  onClick={() => go(url)}
+                >
+                  <Icon />
+                  {title}
+                </button>
+              ))}
+            </nav>
+            <button
+              className="settings"
+              aria-label="Configurações"
+              onClick={() => go("config")}
+            >
+              <Settings />
+            </button>
+          </div>
+        </header>
+      )}
       {error && (
         <div className="error" role="alert">
           {error} <button onClick={() => warn("")}>Fechar</button>
         </div>
       )}
-      <main className="wrap" key={route}>
-        {!home && (
+      <main className={onBench ? "wrap workspace" : "wrap"} key={route}>
+        {!home && !onBench && (
           <div className="heading">
             {!tabs.some((t) => String(t[0]) === page) && (
               <button
@@ -311,7 +319,7 @@ export default function Page() {
               </button>
             )}
             <div className="row spread">
-              <h1>{titles[page]}</h1>
+              {titles[page] && <h1>{titles[page]}</h1>}
               {page === "receitas"
                 ? newRecipe
                 : page === "fornadas"
@@ -331,8 +339,8 @@ export default function Page() {
                   Hoje é dia de <em>pizza!</em>
                 </h1>
                 <p>
-                  Planeje sua fornada, siga o passo a passo e guarde os segredos
-                  da sua massa.
+                  Da primeira mistura à pizza no forno, siga o preparo em
+                  imagens.
                 </p>
                 <Button
                   className="cta"
@@ -446,57 +454,7 @@ export default function Page() {
             </section>
           </>
         )}
-        {page === "receita" && (
-          <div className="columns">
-            <div className="panel stack">
-              <img className="photo" src={"/" + r.image + ".webp"} alt="" />
-              <h1>{r.name}</h1>
-              <p>{r.desc}</p>
-              {r.url && (
-                <a
-                  className="link"
-                  href={r.url}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Ver fonte <ExternalLink />
-                </a>
-              )}
-              <p>
-                {r.method} · {r.water}% de hidratação · 2 pizzas
-              </p>
-              <Ingredients p={fresh(r)} />
-              <Button onClick={() => go("planejar/" + r.id)}>
-                <CalendarPlus />
-                Planejar fornada
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() =>
-                  go(
-                    (house.some((v) => v.id === id) ? "nova/" : "editar/") +
-                      r.id,
-                  )
-                }
-              >
-                {house.some((v) => v.id === id)
-                  ? "Criar minha versão"
-                  : "Editar receita"}
-              </Button>
-            </div>
-            <div className="panel stack">
-              <h2>Modo de preparo</h2>
-              {r.steps.map((s, i) => (
-                <details key={i}>
-                  <summary>
-                    {i + 1}. {s.title} · {span(s.min)}
-                  </summary>
-                  <p>{s.body}</p>
-                </details>
-              ))}
-            </div>
-          </div>
-        )}
+        {page === "receita" && <RecipeView r={r} go={go} />}
         {ready && (page === "editar" || page === "nova") && (
           <Editor
             initial={
@@ -522,7 +480,11 @@ export default function Page() {
         )}
         {ready && page === "planejar" && (
           <Planner
-            initial={parent ? { ...parent.p, serve: fresh(r).serve } : fresh(r)}
+            initial={
+              parent
+                ? { ...parent.p, serve: fresh(r).serve }
+                : { ...fresh(r), count }
+            }
             parent={parent}
             save={create}
           />
@@ -663,13 +625,7 @@ export default function Page() {
                 key={t}
                 onClick={() => go("tecnica/" + i)}
               >
-                <video
-                  className="thumb"
-                  muted
-                  playsInline
-                  preload="metadata"
-                  src={"/demo" + i + ".mp4#t=0.5"}
-                />
+                <img className="thumb" src={hand(i, 1)} alt="" />
                 <h2>
                   {t} <ChevronRight />
                 </h2>
@@ -681,8 +637,11 @@ export default function Page() {
         {page === "tecnica" && techniques[tech] && (
           <div className="panel stack narrow">
             <h1>{techniques[tech]}</h1>
-            <p>{tips[tech]}</p>
             <Demo index={tech} />
+            <div className="point">
+              <Check />
+              {tips[tech]}
+            </div>
           </div>
         )}
         {page === "config" && (
