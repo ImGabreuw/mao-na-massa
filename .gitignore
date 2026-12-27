@@ -40,3 +40,11 @@ venv/
 __pycache__/
 *.py[cod]
 .pytest_cache/
+
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+.vercel/
+test-results/
+playwright-report/
